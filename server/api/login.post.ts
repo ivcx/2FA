@@ -1,40 +1,122 @@
+
+import axios from 'axios'
+import * as cheerio from 'cheerio'
+import { wrapper } from 'axios-cookiejar-support'
+import { CookieJar } from 'tough-cookie'
+
 export default defineEventHandler(async (event) => {
-  const { username, password } = await readBody(event)
-  const base = 'https://vvais.arhivi.gov.lv'
-  const url = `${base}/Logon.aspx?ReturnUrl=%2f`
+  const body = await readBody(event)
 
-  const page = await $fetch.raw<string>(url, { responseType: 'text' })
-  const html = page._data ?? ''
-  const field = (name: string) =>
-    html.match(new RegExp(`name="${name}"[^>]*value="([^"]*)"`))?.[1] ?? ''
+  const username = body?.username
+  const password = body?.password
 
-  const res = await $fetch.raw(url, {
-    method: 'POST',
-    headers: { cookie: page.headers.getSetCookie().map(c => c.split(';')[0]).join('; ') },
-    body: new URLSearchParams({
-      __LASTFOCUS: '',
-      __EVENTTARGET: '',
-      __EVENTARGUMENT: '',
-      __VIEWSTATE: field('__VIEWSTATE'),
-      __VIEWSTATEGENERATOR: field('__VIEWSTATEGENERATOR'),
-      __EVENTVALIDATION: field('__EVENTVALIDATION'),
-      uxUsername: username,
-      uxPassword: password,
-      uxRegistration: 'PIESLĒGTIES',
-    }),
-    redirect: 'manual',
-    ignoreResponseError: true,
-  })
-
-  const cookies = res.headers.getSetCookie()
-  if (res.status !== 302 || !cookies.length) {
-    throw createError({ statusCode: 401, statusMessage: 'Nepareizi ievadīti dati' })
+  if (
+    typeof username !== 'string' ||
+    typeof password !== 'string' ||
+    !username.trim() ||
+    !password
+  ) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'Username and password are required'
+    })
   }
 
-  // Widen the cookie's domain so it's valid for both 
-  for (const c of cookies) {
-    appendResponseHeader(event, 'set-cookie',
-      c.replace(/;\s*Domain=[^;]+/i, '') + '; Domain=.arhivi.gov.lv')
+  const LEGACY_URL = 'https://internal-apm.vvais.lv'
+  const LOGIN_URL = `${LEGACY_URL}/Logon.aspx?ReturnUrl=%2f`
+
+  const jar = new CookieJar()
+
+  const client = wrapper(
+    axios.create({
+      jar,
+      withCredentials: true,
+      maxRedirects: 0,
+      timeout: 15000,
+      validateStatus: status =>
+        status >= 200 && status < 400
+    })
+  )
+
+  try {
+    // 1. Retrieve the login page
+    const loginPage = await client.get(LOGIN_URL)
+
+    const $ = cheerio.load(loginPage.data)
+
+    // 2. Extract ASP.NET WebForms fields
+    const formData = new URLSearchParams()
+
+    $('input[type="hidden"]').each((_, element) => {
+      const name = $(element).attr('name')
+      const value = $(element).attr('value') || ''
+
+      if (name) {
+        formData.append(name, value)
+      }
+    })
+
+    // 3. Add credentials
+    formData.append('uxUsername', username.trim())
+    formData.append('uxPassword', password)
+    formData.append('uxRegistration', 'PIESLĒGTIES')
+
+    // 4. Submit login request
+    const response = await client.post(
+      LOGIN_URL,
+      formData.toString(),
+      {
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'Origin': LEGACY_URL,
+          'Referer': LOGIN_URL
+        }
+      }
+    )
+
+    // 5. Inspect the response
+    const cookies = await jar.getCookies(LEGACY_URL)
+
+    const authCookie = cookies.find(
+      cookie => cookie.key === '.ASPXFORMSAUTH'
+    )
+
+    const sessionCookie = cookies.find(
+      cookie => cookie.key === 'ASP.NET_SessionId'
+    )
+
+    if (
+      response.status !== 302 ||
+      !authCookie ||
+      !authCookie.value ||
+      !sessionCookie ||
+      !sessionCookie.value
+    ) {
+      throw createError({
+        statusCode: 401,
+        statusMessage: 'Legacy authentication failed'
+      })
+    }
+
+    // Authentication was performed server-side.
+    // The browser still needs its own legacy-domain
+    // authentication cookies before it can navigate there.
+
+    return {
+      success: true,
+      message: 'Legacy authentication succeeded',
+      redirect: LEGACY_URL + '/'
+    }
+
+  } catch (error: any) {
+    console.error(
+      'Legacy authentication error:',
+      error.response?.status || error.message
+    )
+
+    throw createError({
+      statusCode: 401,
+      statusMessage: 'Unable to authenticate with legacy system'
+    })
   }
-  return { redirectTo: res.headers.get('location') || `${base}/` }
 })

@@ -1,32 +1,62 @@
+
 <script setup lang="ts">
+import { ref } from 'vue'
+
 const username = ref('')
 const password = ref('')
+const loading = ref(false)
 const error = ref('')
 
 async function login() {
+  loading.value = true
   error.value = ''
+
   try {
-    const { redirectTo } = await $fetch('/api/login', {
+    const result = await $fetch('/api/login', {
       method: 'POST',
-      body: { username: username.value, password: password.value },
+      body: {
+        username: username.value,
+        password: password.value
+      }
     })
-    window.location.href = redirectTo
-  } catch {
-    error.value = 'Nederīgs lietotājvārds vai parole'
+
+    window.location.assign(result.redirectTo)
+
+  } catch (e: any) {
+    error.value =
+      e.data?.statusMessage || 'Login failed'
+  } finally {
+    loading.value = false
   }
 }
 </script>
 
 <template>
   <form @submit.prevent="login">
-    <input v-model="username" placeholder="Lietotāja vārds" autocomplete="username" required />
-    <input v-model="password" type="password" placeholder="Parole" autocomplete="current-password" required />
-    <button type="submit">PIESLĒGTIES</button>
+    <input
+      v-model="username"
+      placeholder="Username"
+      autocomplete="username"
+      required
+    />
+
+    <input
+      v-model="password"
+      type="password"
+      placeholder="Password"
+      autocomplete="current-password"
+      required
+    />
+
+    <button type="submit" :disabled="loading">
+      {{ loading ? 'Logging in...' : 'Login' }}
+    </button>
+
     <p v-if="error">{{ error }}</p>
   </form>
 </template>
 
-<style scoped>
+<!-- <style scoped>
 .login-wrap {
   display: flex;
   justify-content: center;
@@ -93,4 +123,4 @@ button:hover {
   border-radius: 6px;
   font-size: 0.9rem;
 }
-</style>
+</style> -->
