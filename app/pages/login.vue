@@ -4,6 +4,9 @@ import { ref } from 'vue'
 
 const username = ref('')
 const password = ref('')
+const twoFactorCode = ref('')
+const challengeId = ref('')
+
 const loading = ref(false)
 const error = ref('')
 
@@ -12,115 +15,125 @@ async function login() {
   error.value = ''
 
   try {
-    const result = await $fetch('/api/login', {
+    // Authenticate through Nuxt.
+    const result = await $fetch<{
+      success: boolean
+      redirectTo: string
+      ticket: string
+    }>('/api/login', {
       method: 'POST',
       body: {
         username: username.value,
-        password: password.value
+        password: password.value,
+        code: twoFactorCode.value,
+        challengeId: challengeId.value
       }
     })
 
-    window.location.assign(result.redirectTo)
+    if (!result.success) {
+      throw new Error('Authentication failed')
+    }
 
-  } catch (e: any) {
+    // Create a native browser POST to the legacy hostname.
+    const form = document.createElement('form')
+
+    form.method = 'POST'
+    form.action = result.redirectTo
+
+    const input = document.createElement('input')
+
+    input.type = 'hidden'
+    input.name = 'ticket'
+    input.value = result.ticket
+
+    form.appendChild(input)
+    document.body.appendChild(form)
+
+    form.submit()
+
+  } catch (err: any) {
     error.value =
-      e.data?.statusMessage || 'Login failed'
-  } finally {
+      err.data?.statusMessage ||
+      err.message ||
+      'Login failed'
+
     loading.value = false
   }
 }
 </script>
 
 <template>
-  <form @submit.prevent="login">
-    <input
-      v-model="username"
-      placeholder="Username"
-      autocomplete="username"
-      required
-    />
+  <main class="login-container">
+    <h1>Sign in</h1>
 
-    <input
-      v-model="password"
-      type="password"
-      placeholder="Password"
-      autocomplete="current-password"
-      required
-    />
+    <form @submit.prevent="login">
+      <label>Username</label>
 
-    <button type="submit" :disabled="loading">
-      {{ loading ? 'Logging in...' : 'Login' }}
-    </button>
+      <input
+        v-model="username"
+        type="text"
+        autocomplete="username"
+        required
+      />
 
-    <p v-if="error">{{ error }}</p>
-  </form>
+      <label>Password</label>
+
+      <input
+        v-model="password"
+        type="password"
+        autocomplete="current-password"
+        required
+      />
+
+      <label>Two-factor authentication code</label>
+
+      <input
+        v-model="twoFactorCode"
+        type="text"
+        inputmode="numeric"
+        autocomplete="one-time-code"
+        required
+      />
+
+      <button type="submit" :disabled="loading">
+        {{ loading ? 'Authenticating...' : 'Login' }}
+      </button>
+
+      <p v-if="error" class="error">
+        {{ error }}
+      </p>
+    </form>
+  </main>
 </template>
 
-<!-- <style scoped>
-.login-wrap {
-  display: flex;
-  justify-content: center;
-  padding-top: 3rem;
-}
-
-.login-card {
-  width: 100%;
-  max-width: 360px;
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  padding: 2rem;
-  background: #fff;
-  border: 1px solid #d9e2ec;
-  border-radius: 8px;
-}
-
-h1 {
-  margin: 0;
-  font-size: 1.4rem;
-  color: #243b53;
+<style scoped>
+.login-container {
+  max-width: 400px;
+  margin: 80px auto;
+  padding: 24px;
 }
 
 label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  font-size: 0.9rem;
-  color: #486581;
+  display: block;
+  margin-top: 16px;
+  margin-bottom: 6px;
 }
 
 input {
-  padding: 0.6rem 0.75rem;
-  border: 1px solid #bcccdc;
-  border-radius: 6px;
-  font-size: 1rem;
-}
-
-input:focus {
-  outline: none;
-  border-color: #627d98;
+  width: 100%;
+  padding: 12px;
+  box-sizing: border-box;
 }
 
 button {
-  padding: 0.65rem;
-  border: none;
-  border-radius: 6px;
-  background: #627d98;
-  color: #fff;
-  font-size: 1rem;
+  width: 100%;
+  padding: 12px;
+  margin-top: 24px;
   cursor: pointer;
 }
 
-button:hover {
-  background: #486581;
-}
-
 .error {
-  margin: 0;
-  padding: 0.5rem 0.75rem;
-  background: #ffe3e3;
-  color: #a61b1b;
-  border-radius: 6px;
-  font-size: 0.9rem;
+  color: red;
+  margin-top: 16px;
 }
-</style> -->
+</style>

@@ -28,10 +28,17 @@
     "@tiptap/starter-kit": "^3.33.1",
     "@tiptap/suggestion": "^3.33.1",
     "@tiptap/vue-3": "^3.33.1",
+    "axios": "^1.22.0",
+    "axios-cookiejar-support": "^7.0.0",
+    "cheerio": "^1.2.0",
     "nuxt": "^4.6.4",
     "tailwindcss": "^4.3.5",
+    "tough-cookie": "^6.1.0",
     "typescript": "^7.0.2",
     "vue": "^3.5.45",
     "vue-router": "^5.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11"
   }
 }

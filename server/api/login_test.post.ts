@@ -1,6 +1,6 @@
 export default defineEventHandler(async (event) => {
   const { username, password } = await readBody(event)
-  const base = 'https://vvais.arhivi.gov.lv'
+  const base = 'https://internal-apm.vvais.lv'
   const url = `${base}/Logon.aspx?ReturnUrl=%2f`
 
   const page = await $fetch.raw<string>(url, { responseType: 'text' })
