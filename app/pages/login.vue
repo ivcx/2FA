@@ -4,7 +4,6 @@ import { ref } from 'vue'
 
 const username = ref('')
 const password = ref('')
-const twoFactorCode = ref('')
 const challengeId = ref('')
 
 const loading = ref(false)
@@ -25,7 +24,6 @@ async function login() {
       body: {
         username: username.value,
         password: password.value,
-        code: twoFactorCode.value,
         challengeId: challengeId.value
       }
     })
@@ -82,16 +80,6 @@ async function login() {
         v-model="password"
         type="password"
         autocomplete="current-password"
-        required
-      />
-
-      <label>Two-factor authentication code</label>
-
-      <input
-        v-model="twoFactorCode"
-        type="text"
-        inputmode="numeric"
-        autocomplete="one-time-code"
         required
       />
 

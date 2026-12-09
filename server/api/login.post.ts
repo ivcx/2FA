@@ -35,14 +35,6 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // 1. Verify 2FA first.
-  if (!(await verifySecondFactor(body))) {
-    throw createError({
-      statusCode: 401,
-      statusMessage: '2FA verification failed'
-    })
-  }
-
   // 2. Create a cookie jar.
   const jar = new CookieJar()
 
